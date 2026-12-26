@@ -64,3 +64,12 @@ class EpgCoordinator(DataUpdateCoordinator[dict[str, list[Programme]]]):
         current = next((p for p in reversed(items) if p.start <= now < p.stop), None)
         following = next((p for p in items if p.start >= (current.stop if current else now)), None)
         return current, following
+
+    def schedule(self, channel_id: str, duration: timedelta, now: datetime | None = None) -> list[Programme]:
+        """Return the programme on air, if any, and those starting within duration."""
+        now = now or dt_util.now()
+        current, _ = self.programme_pair(channel_id, now)
+        start = current.stop if current else now
+        items = self.data.get(channel_id, []) if self.data else []
+        upcoming = [p for p in items if start <= p.start < now + duration]
+        return [current, *upcoming] if current else upcoming

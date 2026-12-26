@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.advanced_tv_remote import async_setup_entry
-from custom_components.advanced_tv_remote import config_flow, coordinator as module
+from custom_components.advanced_tv_remote import config_flow, coordinator as module, websocket
 from custom_components.advanced_tv_remote.const import DOMAIN
 from custom_components.advanced_tv_remote.provider import XmlTvProvider
 
@@ -137,6 +137,47 @@ def test_overlap_prefers_most_recent_programme():
         item.data = await item._async_update_data()
         current, following = item.programme_pair("a", START + timedelta(minutes=90))
         assert (current.title, following.title) == ("New", "Next")
+    run(check)
+
+
+def test_schedule_starts_on_air_and_is_limited():
+    async def check(hass):
+        item = make(hass, Provider(feed(
+            (START - timedelta(hours=1), START, "Past"),
+            (START, START + timedelta(hours=1), "Now"),
+            (START + timedelta(hours=1), START + timedelta(hours=2), "Next"),
+            (START + timedelta(hours=5), START + timedelta(hours=6), "Late"),
+        )))
+        assert item.schedule("a", timedelta(hours=24)) == []
+        item.data = await item._async_update_data()
+
+        def titles(hours, now):
+            return [p.title for p in item.schedule("a", timedelta(hours=hours), now)]
+        assert titles(3, START + timedelta(minutes=30)) == ["Now", "Next"]
+        assert titles(24, START + timedelta(minutes=30)) == ["Now", "Next", "Late"]
+        # Nothing on air, and an unknown channel.
+        assert titles(24, START + timedelta(hours=3)) == ["Late"]
+        assert item.schedule("missing", timedelta(hours=24), START) == []
+    run(check)
+
+
+def test_schedule_websocket(monkeypatch):
+    async def check(hass):
+        item = make(hass, Provider())
+        item.data = await item._async_update_data()
+        monkeypatch.setattr(module.dt_util, "now", lambda: START)
+        hass.data[DOMAIN] = {"id": item}
+        results, errors = [], []
+        connection = SimpleNamespace(send_result=lambda _, r: results.append(r), send_error=lambda *a: errors.append(a))
+        message = {"id": 1, "type": "advanced_tv_remote/schedule", "config_entry_id": "id", "channel_id": "a"}
+        handler = websocket.websocket_schedule
+        message = handler._ws_schema(message)
+        assert message["hours"] == 24
+        await handler.__wrapped__(hass, connection, message)
+        assert results[0]["channel"]["name"] == "A"
+        assert [p["title"] for p in results[0]["programmes"]] == ["Good"]
+        await handler.__wrapped__(hass, connection, {**message, "config_entry_id": "gone"})
+        assert len(results) == 1 and errors[0][1] == "not_found"
     run(check)
 
 

@@ -5,3 +5,5 @@ export interface CardConfig { type:string; title?:string; config_entry_id?:strin
 export interface Programme { title:string; start:string; stop:string; subtitle?:string; description?:string; }
 export interface Channel { id:string; name:string; icon?:string; }
 export interface EpgSource { entry_id:string; title:string; url:string; }
+export interface TimelineConfig { type:string; config_entry_id?:string; channel_id?:string; name?:string; logo?:string; hours?:number; }
+export interface Schedule { channel:Channel|null; programmes:Programme[]; }

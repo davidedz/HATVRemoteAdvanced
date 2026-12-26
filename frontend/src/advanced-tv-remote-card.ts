@@ -3,9 +3,10 @@ import { customElement, property, state } from "lit/decorators.js";
 import { executeChannelAction, hasChannelAction } from "./actions";
 import type { ChannelAction } from "./actions";
 import { AUTO_LOGO, LOGO_OPTIONS, logoCandidates } from "./logos";
+import { selectChannel } from "./selection";
+import { fire, formatTime, isDark, loadHaForm, programmeProgress, resolveSource } from "./shared";
+import "./timeline-card";
 import type { CardConfig, Channel, ChannelConfig, EpgSource, HomeAssistant, Programme } from "./types";
-
-const fire = (node:HTMLElement,type:string,detail:unknown) => node.dispatchEvent(new CustomEvent(type,{detail,bubbles:true,composed:true}));
 
 @customElement("advanced-tv-remote-card")
 export class AdvancedTvRemoteCard extends LitElement {
@@ -17,6 +18,7 @@ export class AdvancedTvRemoteCard extends LitElement {
   @state() private now = Date.now();
   @state() private failedIcons = new Set<string>();
   @state() private dark = true;
+  private entryId?: string;
   private progressTimer?: number;
   private timer?: number;
   private holdTimer?: number;
@@ -27,18 +29,16 @@ export class AdvancedTvRemoteCard extends LitElement {
   connectedCallback(){super.connectedCallback();this.now=Date.now();this.timer=window.setInterval(()=>this.load(),60000);this.progressTimer=window.setInterval(()=>{this.now=Date.now()},15000);}
   disconnectedCallback(){window.clearInterval(this.timer);window.clearInterval(this.progressTimer);this.clearGestures();super.disconnectedCallback();}
   protected updated(changed:Map<PropertyKey,unknown>){if(changed.has("hass"))this.load();if(changed.has("now")||changed.has("config"))this.detectTheme();}
-  /** Light text means a dark card, also with themes that ignore HA's dark mode. */
-  private detectTheme() {
-    const row = this.renderRoot.querySelector(".channel-row");
-    const rgb = row && getComputedStyle(row).color.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-    this.dark = rgb
-      ? Number(rgb[1]) * .299 + Number(rgb[2]) * .587 + Number(rgb[3]) * .114 > 127
-      : this.hass?.themes?.darkMode ?? true;
-  }
-  private async load(){if(!this.hass||!this.config)return;let entryId=this.config.config_entry_id;if(!entryId){const sources=await this.hass.callWS<EpgSource[]>({type:"advanced_tv_remote/sources"});if(sources.length===1)entryId=sources[0].entry_id;else{this.sourceRequired=true;return}}this.sourceRequired=false;const [channels,programmes]=await Promise.all([this.hass.callWS<Channel[]>({type:"advanced_tv_remote/channels",config_entry_id:entryId}),this.hass.callWS<Record<string,{current:Programme|null;next:Programme|null}>>({type:"advanced_tv_remote/programs",config_entry_id:entryId,channel_ids:this.config.channels.map(c=>c.channel_id)})]);this.channels=channels;this.programmes=programmes;}
+  private detectTheme() { this.dark = isDark(this.renderRoot.querySelector(".channel-row"), this.hass); }
+  private async load(){if(!this.hass||!this.config)return;const entryId=await resolveSource(this.hass,this.config.config_entry_id);if(!entryId){this.sourceRequired=true;return}this.entryId=entryId;this.sourceRequired=false;const [channels,programmes]=await Promise.all([this.hass.callWS<Channel[]>({type:"advanced_tv_remote/channels",config_entry_id:entryId}),this.hass.callWS<Record<string,{current:Programme|null;next:Programme|null}>>({type:"advanced_tv_remote/programs",config_entry_id:entryId,channel_ids:this.config.channels.map(c=>c.channel_id)})]);this.channels=channels;this.programmes=programmes;}
   private async action(index: number, kind: ChannelAction) {
     const config = this.config?.channels[index];
     if (!config || !this.hass) return;
+    // Before the action, which may open a pop-up with the timeline card.
+    selectChannel({
+      channel_id: config.channel_id, name: config.name, logo: config.logo,
+      config_entry_id: this.config?.config_entry_id || this.entryId,
+    });
     try {
       await executeChannelAction(this, this.hass, config, kind);
     } catch (error) {
@@ -110,20 +110,6 @@ export class AdvancedTvRemoteCard extends LitElement {
       void this.action(index, "tap");
     }, 300));
   }
-  private time(value: string | undefined): string {
-    if (!value) return "—";
-    const date = new Date(value);
-    return Number.isFinite(date.getTime())
-      ? date.toLocaleTimeString(this.hass?.locale?.language, { hour: "2-digit", minute: "2-digit", hour12: false }) : "—";
-  }
-
-  private progress(programme: Programme | null | undefined): number | undefined {
-    if (!programme) return undefined;
-    const start = Date.parse(programme.start);
-    const stop = Date.parse(programme.stop);
-    if (!Number.isFinite(start) || !Number.isFinite(stop) || stop <= start) return undefined;
-    return Math.max(0, Math.min(100, ((this.now - start) / (stop - start)) * 100));
-  }
 
   render() {
     if (!this.config) return nothing;
@@ -136,9 +122,9 @@ export class AdvancedTvRemoteCard extends LitElement {
         const programmes = this.programmes[item.channel_id];
         const current = programmes?.current;
         const next = programmes?.next;
-        const progress = this.progress(current);
+        const progress = programmeProgress(current, this.now);
         const icon = logoCandidates(item, channel, this.dark).find(url => !this.failedIcons.has(url));
-        const nextTime = this.time(next?.start);
+        const nextTime = formatTime(next?.start, this.hass);
         const description = `${name}. ${current?.title ? `Ora: ${current.title}.` : "Programmazione non disponibile."}${progress !== undefined ? ` Avanzamento ${Math.round(progress)}%.` : ""}${next ? ` Alle ${nextTime}: ${next.title}.` : ""}`;
         return html`<button type="button" class="channel-row" aria-label=${description} title=${description}
           @pointerdown=${(event: PointerEvent) => this.down(index, event)}
@@ -224,16 +210,8 @@ export class AdvancedTvRemoteCardEditor extends LitElement {
   }
 
   private async loadComponents() {
-    if (customElements.get("ha-form")) return;
     try {
-      // Loading a built-in card editor also loads HA's form/selector registry.
-      // HA then imports its own select, list items and action editor as needed.
-      const helpers = await window.loadCardHelpers!();
-      const card = await helpers.createCardElement({ type: "entities", entities: [] });
-      await (card.constructor as typeof HTMLElement & {
-        getConfigElement: () => Promise<HTMLElement>;
-      }).getConfigElement();
-      await customElements.whenDefined("ha-form");
+      await loadHaForm();
       this.componentError = false;
     } catch {
       this.componentError = true;

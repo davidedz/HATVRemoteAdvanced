@@ -96,6 +96,29 @@ process.chdir(path.resolve(__dirname, '..'));
     await page.evaluate(()=>{testEditor.setConfig({...savedConfigs.at(-1),channels:[{channel_id:'channel20',name:'TV Salotto'}]});const card=document.createElement('advanced-tv-remote-card');card.setConfig({...savedConfigs.at(-1),channels:[{channel_id:'channel20',name:'TV Salotto'}]});window.testCard=card;document.body.append(card);});
     await page.waitForFunction(()=>testCard.shadowRoot.querySelector('.logo-fallback')?.textContent==='TV Salotto');
     console.log('PASS: native HA menu with 500 non-overlapping rows, selection, actions, custom names, empty-name fallback, independent collapse, add/remove and card title');
+    // Timeline editor: optional channel, extra fields only for a fixed one.
+    await page.evaluate(()=>{
+      const timeline=document.createElement('advanced-tv-timeline-card-editor');timeline.hass=testEditor.hass;
+      timeline.setConfig({type:'custom:advanced-tv-timeline-card'});timeline.style.cssText='display:block;max-width:600px;padding:24px';
+      window.timelineConfigs=[];timeline.addEventListener('config-changed',e=>timelineConfigs.push(e.detail.config));
+      testEditor.replaceWith(timeline);testCard.remove();window.timelineEditor=timeline;
+    });
+    const timeline=page.locator('advanced-tv-timeline-card-editor');
+    const channel=timeline.locator('ha-selector-select').first().locator('ha-select');
+    await channel.waitFor({state:'visible'});
+    if(await timeline.locator('ha-selector-select').count()!==1)throw Error('Unexpected fields without a channel');
+    await channel.click();
+    await channel.locator('ha-dropdown-item').filter({hasText:/^\s*Canale 7\s*$/}).click();
+    await page.waitForFunction(()=>timelineConfigs.at(-1)?.channel_id==='channel7');
+    if(await page.evaluate(()=>'hours' in timelineConfigs.at(-1)))throw Error('Default hours must not be saved');
+    await timeline.locator('ha-selector-text').waitFor({state:'visible'});
+    const hours=timeline.locator('ha-selector-number input');
+    await hours.fill('48');await hours.press('Tab');
+    await page.waitForFunction(()=>timelineConfigs.at(-1)?.hours===48);
+    if(process.env.EDITOR_SCREENSHOTS)await page.screenshot({path:path.join(process.env.EDITOR_SCREENSHOTS,'timeline-editor.png')});
+    await channel.locator('ha-icon-button').first().click();
+    await page.waitForFunction(()=>!('channel_id' in timelineConfigs.at(-1)));
+    console.log('PASS: timeline editor with native channel selection, clearing and hours');
   } finally {await browser.close();}
   process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1)});

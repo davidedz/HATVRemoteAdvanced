@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Nuova card **Advanced TV Timeline** con la programmazione di un canale: programma in onda con avanzamento, programmi successivi divisi per giorno e trama apribile con un tocco.
+- La timeline può mostrare un canale fisso oppure l'ultimo toccato nella card principale: un solo popup, ad esempio di Bubble Card, serve per tutti i canali.
+- Editor visuale con scelta del canale, nome, logo e numero di ore da mostrare (24 per impostazione predefinita).
+
 ## 0.4.0
 
 - Loghi a colori automatici per i canali italiani riconosciuti dal nome (ad esempio `Rai 1 HD  101`), dalla raccolta [tv-logos](https://github.com/tv-logo/tv-logos). Se un logo non è disponibile viene usato quello della guida, poi il nome del canale.

@@ -58,6 +58,52 @@ L'editor permette di scegliere la sorgente EPG configurata senza cercare manualm
 
 Sono supportate le azioni moderne `perform-action` con `perform_action`, `data` e `target`, oltre alle azioni precedenti `call-service`. Un tocco viene eseguito subito, salvo quando è configurata un’azione di doppio tocco: in quel caso la card attende brevemente per distinguere i due gesti. Se Home Assistant restituisce un errore nell’esecuzione del comando, viene mostrata una notifica.
 
+## Card timeline di un canale
+
+La card **Advanced TV Timeline** mostra la programmazione di un canale dal programma in onda in avanti. Toccare un programma per leggerne la trama, quando la guida la fornisce. Fa parte dello stesso file JavaScript: non servono altre risorse.
+
+```yaml
+type: custom:advanced-tv-timeline-card
+channel_id: rai1.it # facoltativo
+hours: 24 # facoltativo, da 1 a 168
+```
+
+- **Con `channel_id`** mostra sempre quel canale. `name` e `logo` funzionano come nella card principale.
+- **Senza `channel_id`** mostra l'ultimo canale toccato in una card Advanced TV Remote e cambia da sola. Vale per tocco, pressione prolungata e doppio tocco; un tocco seleziona il canale anche se la sua azione è `none`.
+
+La scelta del canale vale per la singola scheda del browser: gli altri dispositivi non cambiano canale.
+
+### Popup con Bubble Card
+
+Basta un popup con una sola card timeline senza `channel_id` (formato Bubble Card 3.2.0 o successivo):
+
+```yaml
+type: custom:bubble-card
+card_type: pop-up
+hash: '#guida-canale'
+name: Programmazione
+icon: mdi:television-guide
+cards:
+  - type: custom:advanced-tv-timeline-card
+```
+
+Nella card principale, ogni canale apre lo stesso popup:
+
+```yaml
+type: custom:advanced-tv-remote-card
+channels:
+  - channel_id: rai1.it
+    tap_action:
+      action: navigate
+      navigation_path: '#guida-canale'
+  - channel_id: rai2.it
+    tap_action:
+      action: navigate
+      navigation_path: '#guida-canale'
+```
+
+Se il tocco cambia già canale sulla TV, usare `hold_action` per aprire il popup. Non aggiungere il canale all'hash: Bubble Card apre il popup solo se l'hash coincide esattamente.
+
 ## Sviluppo
 
 Da `frontend`: `npm install`, `npm run typecheck`, `npm run build`. Il backend richiede Python 3.12 e le dipendenze dell'ambiente di sviluppo Home Assistant.
@@ -65,6 +111,8 @@ Da `frontend`: `npm install`, `npm run typecheck`, `npm run build`. Il backend r
 Il test del layout `node tests/test_card_layout.cjs` verifica compattezza, avanzamento, orari, loghi e larghezze ridotte. Richiede Playwright e Chromium; la variabile `EDITOR_SCREENSHOTS` permette di salvare anteprime con dati dimostrativi.
 
 Il test dei loghi `node tests/test_card_logos.cjs` verifica abbinamento automatico, temi, scelte personalizzate e alternative, senza accesso a Internet. Richiede Playwright e Chromium.
+
+Il test della timeline `node tests/test_card_timeline.cjs` verifica canale fisso, canale scelto dalla card principale, popup, cambio programma ed errori con dati simulati. Richiede Playwright e Chromium.
 
 Il test delle azioni `node tests/test_card_actions.cjs` usa chiamate HA simulate e non comanda dispositivi reali. Richiede Playwright e un browser Chromium installati.
 
