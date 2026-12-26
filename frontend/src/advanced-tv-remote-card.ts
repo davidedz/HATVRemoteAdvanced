@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { executeChannelAction, hasChannelAction } from "./actions";
 import type { ChannelAction } from "./actions";
+import { AUTO_LOGO, LOGO_OPTIONS, logoCandidates } from "./logos";
 import type { CardConfig, Channel, ChannelConfig, EpgSource, HomeAssistant, Programme } from "./types";
 
 const fire = (node:HTMLElement,type:string,detail:unknown) => node.dispatchEvent(new CustomEvent(type,{detail,bubbles:true,composed:true}));
@@ -15,6 +16,7 @@ export class AdvancedTvRemoteCard extends LitElement {
   @state() private sourceRequired=false;
   @state() private now = Date.now();
   @state() private failedIcons = new Set<string>();
+  @state() private dark = true;
   private progressTimer?: number;
   private timer?: number;
   private holdTimer?: number;
@@ -24,7 +26,15 @@ export class AdvancedTvRemoteCard extends LitElement {
   setConfig(config:CardConfig){this.clearGestures();this.config={...config,channels:config.channels??[]};this.load();}
   connectedCallback(){super.connectedCallback();this.now=Date.now();this.timer=window.setInterval(()=>this.load(),60000);this.progressTimer=window.setInterval(()=>{this.now=Date.now()},15000);}
   disconnectedCallback(){window.clearInterval(this.timer);window.clearInterval(this.progressTimer);this.clearGestures();super.disconnectedCallback();}
-  protected updated(changed:Map<PropertyKey,unknown>){if(changed.has("hass"))this.load()}
+  protected updated(changed:Map<PropertyKey,unknown>){if(changed.has("hass"))this.load();if(changed.has("now")||changed.has("config"))this.detectTheme();}
+  /** Light text means a dark card, also with themes that ignore HA's dark mode. */
+  private detectTheme() {
+    const row = this.renderRoot.querySelector(".channel-row");
+    const rgb = row && getComputedStyle(row).color.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+    this.dark = rgb
+      ? Number(rgb[1]) * .299 + Number(rgb[2]) * .587 + Number(rgb[3]) * .114 > 127
+      : this.hass?.themes?.darkMode ?? true;
+  }
   private async load(){if(!this.hass||!this.config)return;let entryId=this.config.config_entry_id;if(!entryId){const sources=await this.hass.callWS<EpgSource[]>({type:"advanced_tv_remote/sources"});if(sources.length===1)entryId=sources[0].entry_id;else{this.sourceRequired=true;return}}this.sourceRequired=false;const [channels,programmes]=await Promise.all([this.hass.callWS<Channel[]>({type:"advanced_tv_remote/channels",config_entry_id:entryId}),this.hass.callWS<Record<string,{current:Programme|null;next:Programme|null}>>({type:"advanced_tv_remote/programs",config_entry_id:entryId,channel_ids:this.config.channels.map(c=>c.channel_id)})]);this.channels=channels;this.programmes=programmes;}
   private async action(index: number, kind: ChannelAction) {
     const config = this.config?.channels[index];
@@ -127,7 +137,7 @@ export class AdvancedTvRemoteCard extends LitElement {
         const current = programmes?.current;
         const next = programmes?.next;
         const progress = this.progress(current);
-        const icon = channel?.icon && !this.failedIcons.has(channel.icon) ? channel.icon : undefined;
+        const icon = logoCandidates(item, channel, this.dark).find(url => !this.failedIcons.has(url));
         const nextTime = this.time(next?.start);
         const description = `${name}. ${current?.title ? `Ora: ${current.title}.` : "Programmazione non disponibile."}${progress !== undefined ? ` Avanzamento ${Math.round(progress)}%.` : ""}${next ? ` Alle ${nextTime}: ${next.title}.` : ""}`;
         return html`<button type="button" class="channel-row" aria-label=${description} title=${description}
@@ -139,7 +149,7 @@ export class AdvancedTvRemoteCard extends LitElement {
           @click=${(event: MouseEvent) => this.handleClick(index, event)}
           @contextmenu=${(event: Event) => { if (hasChannelAction(item, "hold")) event.preventDefault(); }}>
           <span class="channel-logo">
-            ${icon ? html`<img src=${icon} alt=${name} loading="lazy" decoding="async"
+            ${icon ? html`<img src=${icon} alt=${name} loading="lazy" decoding="async" referrerpolicy="no-referrer"
               @error=${() => { this.failedIcons = new Set([...this.failedIcons, icon]); }}>`
               : html`<span class="logo-fallback">${name}</span>`}
           </span>
@@ -168,7 +178,7 @@ export class AdvancedTvRemoteCard extends LitElement {
     .channels { display: grid; }
     .channel-row {
       box-sizing: border-box; width: 100%; min-width: 0; min-height: 58px;
-      display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 12px;
+      display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 12px;
       margin: 0; padding: 8px 14px; border: 0; border-radius: 0;
       background: transparent; color: var(--primary-text-color); font: inherit; text-align: start;
       cursor: pointer; touch-action: manipulation; user-select: none; -webkit-tap-highlight-color: transparent;
@@ -178,7 +188,7 @@ export class AdvancedTvRemoteCard extends LitElement {
     @media (hover: hover) { .channel-row:hover { background: color-mix(in srgb, var(--tv-accent) 5%, transparent); } }
     .channel-row:active { background: color-mix(in srgb, var(--tv-accent) 10%, transparent); }
     .channel-row:focus-visible { outline: 2px solid var(--tv-accent); outline-offset: -2px; border-radius: 4px; }
-    .channel-logo { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; }
+    .channel-logo { display: flex; align-items: center; justify-content: center; width: 48px; height: 36px; }
     img { display: block; width: 100%; height: 100%; object-fit: contain; }
     .logo-fallback { max-width: 100%; font-size: 10px; font-weight: 600; line-height: 1.15; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
     .programme { display: block; min-width: 0; }
@@ -282,6 +292,7 @@ export class AdvancedTvRemoteCardEditor extends LitElement {
     const updated = { ...this.config.channels[index], ...event.detail.value };
     // Empty names fall back to the provider name and are omitted from YAML.
     if (!updated.name?.trim()) delete updated.name;
+    if (!updated.logo?.trim() || updated.logo === AUTO_LOGO) delete updated.logo;
     this.changed({ ...this.config, channels: this.config.channels.map((c, i) => i === index ? updated : c) });
   }
 
@@ -308,12 +319,14 @@ export class AdvancedTvRemoteCardEditor extends LitElement {
 
   private label = (schema: { name: string }) => ({
     title: "Titolo", config_entry_id: "Sorgente EPG", channel_id: "Canale",
-    show_channel_names: "Mostra nomi dei canali", name: "Nome personalizzato", tap_action: "Tocco",
+    show_channel_names: "Mostra nomi dei canali", name: "Nome personalizzato", logo: "Logo", tap_action: "Tocco",
     hold_action: "Pressione prolungata", double_tap_action: "Doppio tocco",
   }[schema.name] ?? schema.name);
 
   private helper = (schema: { name: string }) => schema.name === "name"
-    ? "Facoltativo. Lascia vuoto per usare il nome della guida TV." : undefined;
+    ? "Facoltativo. Lascia vuoto per usare il nome della guida TV."
+    : schema.name === "logo"
+      ? "Vuoto: logo automatico a colori. Puoi sceglierne uno o inserire un indirizzo, ad esempio /local/loghi/tv8.png." : undefined;
 
   private channelSchema(channel: ChannelConfig, index: number) {
     const options = this.channels.map(ch => ({ value: ch.id, label: ch.name }));
@@ -327,6 +340,7 @@ export class AdvancedTvRemoteCardEditor extends LitElement {
       schema: [
         { name: "channel_id", required: true, selector: { select: { mode: "dropdown", options } } },
         { name: "name", selector: { text: {} } },
+        { name: "logo", selector: { select: { mode: "dropdown", custom_value: true, options: LOGO_OPTIONS } } },
         ...(["tap_action", "hold_action", "double_tap_action"] as const).map(name => ({
           name, selector: { ui_action: { default_action: "none" } },
         })),

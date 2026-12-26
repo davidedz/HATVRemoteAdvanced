@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Loghi a colori automatici per i canali italiani riconosciuti dal nome (ad esempio `Rai 1 HD  101`), dalla raccolta [tv-logos](https://github.com/tv-logo/tv-logos). Se un logo non è disponibile viene usato quello della guida, poi il nome del canale.
+- Nuovo campo **Logo** per ogni canale nell'editor: automatico, logo della guida, scelta con ricerca tra circa 300 loghi, oppure indirizzo o file personale (`/local/...`).
+- Con un tema chiaro la scelta automatica evita i loghi bianchi, che sarebbero invisibili.
+- Area del logo più larga (48 px) per rendere leggibili i loghi orizzontali.
+
 ## 0.3.1
 
 - Corretto l'aggiornamento periodico della guida: il feed veniva scaricato solo all'avvio di Home Assistant (o al ricaricamento dell'integrazione) e l'intervallo configurato era ignorato.

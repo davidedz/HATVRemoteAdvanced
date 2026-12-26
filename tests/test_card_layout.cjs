@@ -20,7 +20,7 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
   const logos=labels.map((name,i)=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="64" viewBox="0 0 80 64"><rect x="0" y="8" width="80" height="48" rx="5" fill="${colors[i]}"/><text x="40" y="38" font-family="Arial,sans-serif" font-size="${name.length>6?13:18}" font-weight="bold" text-anchor="middle" fill="${i===5||i===6?'#222':'white'}">${name}</text></svg>`));
   window.channelData=labels.map((name,i)=>({id:'ch'+i,name,icon:logos[i]}));
   const now=Date.now();window.programmeData=Object.fromEntries(labels.map((_,i)=>['ch'+i,{current:{title:titles[i],start:new Date(now-(i+1)*6*60000).toISOString(),stop:new Date(now+(9-i)*6*60000).toISOString()},next:{title:next[i],start:new Date(now+(9-i)*6*60000).toISOString(),stop:new Date(now+(19-i)*6*60000).toISOString()}}]));
-  window.config={type:'custom:advanced-tv-remote-card',config_entry_id:'test',channels:channelData.map(c=>({channel_id:c.id,tap_action:{action:'none'}}))};
+  window.config={type:'custom:advanced-tv-remote-card',config_entry_id:'test',channels:channelData.map(c=>({channel_id:c.id,logo:'guide',tap_action:{action:'none'}}))};
   window.card=document.createElement('advanced-tv-remote-card');card.hass={locale:{language:'it'},callWS:async m=>m.type.endsWith('/channels')?channelData:programmeData,callService:async()=>{}};card.setConfig(config);document.body.append(card);await card.updateComplete;
  });
  await page.waitForFunction(()=>card.shadowRoot.querySelectorAll('img').length===9);

@@ -16,6 +16,17 @@ Il layout è compatto anche su mobile. Il logo identifica il canale; il nome rim
 
 La barra indica la porzione trascorsa del programma corrente e si aggiorna ogni 15 secondi. La riga sotto mostra l’orario di inizio e il titolo del programma successivo. I dati EPG continuano a essere richiesti ogni minuto. Il titolo della card è facoltativo: senza `title` lo spazio è dedicato ai canali.
 
+## Loghi dei canali
+
+Per impostazione predefinita la card riconosce il canale dal nome e mostra il logo a colori della raccolta [tv-logos](https://github.com/tv-logo/tv-logos). Se non lo trova, usa il logo della guida TV e infine il nome del canale. Il campo **Logo** di ogni canale nell'editor, o `logo` nel YAML, permette di cambiarlo:
+
+| Valore | Risultato |
+|---|---|
+| assente o `auto` | logo a colori scelto dal nome |
+| `guide` | logo della guida TV |
+| nome della raccolta, ad esempio `rai-1` | quel logo |
+| indirizzo o percorso, ad esempio `/local/loghi/tv8.png` | la propria immagine (`/local/` corrisponde a `config/www/`) |
+
 ## Esempio YAML
 
 ```yaml
@@ -26,6 +37,7 @@ config_entry_id: 01ABCDEF...
 channels:
   - channel_id: rai1.it
     name: Rai 1
+    logo: rai-1 # facoltativo
     tap_action:
       action: perform-action
       perform_action: media_player.play_media
@@ -52,13 +64,15 @@ Da `frontend`: `npm install`, `npm run typecheck`, `npm run build`. Il backend r
 
 Il test del layout `node tests/test_card_layout.cjs` verifica compattezza, avanzamento, orari, loghi e larghezze ridotte. Richiede Playwright e Chromium; la variabile `EDITOR_SCREENSHOTS` permette di salvare anteprime con dati dimostrativi.
 
+Il test dei loghi `node tests/test_card_logos.cjs` verifica abbinamento automatico, temi, scelte personalizzate e alternative, senza accesso a Internet. Richiede Playwright e Chromium.
+
 Il test delle azioni `node tests/test_card_actions.cjs` usa chiamate HA simulate e non comanda dispositivi reali. Richiede Playwright e un browser Chromium installati.
 
 Il test UI `node tests/test_card_editor.cjs` richiede Playwright e un browser Chromium installati. Usa i componenti reali della demo ufficiale di Home Assistant, quindi richiede accesso a Internet; non usa credenziali o un’installazione HA personale. Per usare Microsoft Edge impostare `PLAYWRIGHT_CHANNEL=msedge`.
 
 ## Dati, licenze e limiti
 
-L'integrazione contatta solo l'URL XMLTV configurato. Non include né redistribuisce un feed proprietario: disponibilità, correttezza e licenza dei palinsesti dipendono dal provider scelto.
+L'integrazione contatta solo l'URL XMLTV configurato. Il browser che mostra la card scarica i loghi della raccolta da `cdn.jsdelivr.net` e quelli della guida dagli indirizzi indicati nel feed; per non contattare jsDelivr impostare `logo: guide` o un file locale su ogni canale. I loghi sono marchi dei rispettivi proprietari e non sono inclusi nel repository. Non include né redistribuisce un feed proprietario: disponibilità, correttezza e licenza dei palinsesti dipendono dal provider scelto.
 
 ## Aggiornamento della card
 
