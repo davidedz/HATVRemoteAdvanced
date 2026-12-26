@@ -28,9 +28,12 @@ async def async_setup(hass, config):
 
 async def async_setup_entry(hass, entry):
     values = {**entry.data, **entry.options}
-    coordinator = EpgCoordinator(hass, XmlTvProvider(async_get_clientsession(hass), values[CONF_URL]), entry.entry_id, values.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL), values.get(CONF_CACHE_HOURS, DEFAULT_CACHE_HOURS))
+    coordinator = EpgCoordinator(hass, XmlTvProvider(async_get_clientsession(hass), values[CONF_URL]), entry.entry_id, values.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL), values.get(CONF_CACHE_HOURS, DEFAULT_CACHE_HOURS), entry)
     await coordinator.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+    # There are no entities, and Home Assistant only schedules periodic
+    # refreshes while a coordinator has at least one listener.
+    entry.async_on_unload(coordinator.async_add_listener(lambda: None))
     entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
     return True
 

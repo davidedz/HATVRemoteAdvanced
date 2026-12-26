@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1
+
+- Corretto l'aggiornamento periodico della guida: il feed veniva scaricato solo all'avvio di Home Assistant (o al ricaricamento dell'integrazione) e l'intervallo configurato era ignorato.
+- I canali presenti due volte nel feed, ma con programmi su una sola delle voci (ad esempio `Real Time HD  160` e `Real Time`), mostrano ora la programmazione su entrambe. I canali `+1` restano distinti.
+- Dopo un download non riuscito il tentativo successivo avviene entro 15 minuti; un feed senza programmi non sostituisce più la guida valida.
+- Corretta la durata della cache, falsata dal fuso orario; un errore di scrittura della cache non scarta più i dati appena scaricati.
+- In caso di programmi sovrapposti viene mostrato quello iniziato più di recente.
+- Corretta la schermata delle opzioni, che andava in errore nelle versioni recenti di Home Assistant.
+
 ## 0.3.0
 
 - Ridisegnata la card con righe compatte di circa 58 px, logo a sinistra e nessun riquadro interno.

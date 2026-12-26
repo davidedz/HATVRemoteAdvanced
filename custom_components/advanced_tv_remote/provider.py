@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import gzip
 import logging
+import re
 from datetime import datetime, timezone
 from io import BytesIO
 from xml.etree import ElementTree as ET
@@ -28,6 +29,33 @@ def parse_xmltv_datetime(value: str) -> datetime:
 def _text(element: ET.Element, name: str) -> str | None:
     child = element.find(name)
     return child.text.strip() if child is not None and child.text else None
+
+
+def _name_key(name: str) -> str:
+    """Normalise a name, ignoring a trailing "HD", "HD  <LCN>" or "TV".
+
+    "+1" and channel numbers without "HD" are kept: they are different channels.
+    """
+    key = re.sub(r"\s+HD(\s+\d+)?$", "", name.strip(), flags=re.IGNORECASE)
+    key = re.sub(r"\s+TV$", "", key, flags=re.IGNORECASE)
+    return re.sub(r"\s+", "", key).casefold()
+
+
+def _fill_duplicate_channels(channels: dict[str, Channel], programmes: dict[str, list[Programme]]) -> None:
+    """Give channels without a schedule the one of their duplicate in the feed.
+
+    Some feeds list a channel twice (e.g. "Real Time HD  160" and "Real Time")
+    but only publish programmes for one of the two ids.
+    """
+    sources: dict[str, list[Programme]] = {}
+    for channel in channels.values():
+        items = programmes.get(channel.id, [])
+        key = _name_key(channel.name)
+        if len(items) > len(sources.get(key, [])):
+            sources[key] = items
+    for channel in channels.values():
+        if channel.id not in programmes and (items := sources.get(_name_key(channel.name))):
+            programmes[channel.id] = items
 
 
 def parse_xmltv(payload: bytes) -> tuple[dict[str, Channel], dict[str, list[Programme]]]:
@@ -62,6 +90,7 @@ def parse_xmltv(payload: bytes) -> tuple[dict[str, Channel], dict[str, list[Prog
             elem.clear()
     for items in programmes.values():
         items.sort(key=lambda item: item.start)
+    _fill_duplicate_channels(channels, programmes)
     return channels, programmes
 
 
@@ -73,7 +102,10 @@ class XmlTvProvider:
 
     async def async_fetch(self) -> tuple[dict[str, Channel], dict[str, list[Programme]]]:
         self.last_payload = await self.async_download()
-        return await asyncio.to_thread(parse_xmltv, self.last_payload)
+        channels, programmes = await asyncio.to_thread(parse_xmltv, self.last_payload)
+        if not programmes:
+            raise ValueError("The XMLTV source contains no programmes")
+        return channels, programmes
 
     async def async_download(self) -> bytes:
         async with asyncio.timeout(60):

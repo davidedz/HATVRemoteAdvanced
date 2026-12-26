@@ -1,6 +1,6 @@
 {
   "name": "advanced-tv-remote-card",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "scripts": {
     "build": "vite build",
